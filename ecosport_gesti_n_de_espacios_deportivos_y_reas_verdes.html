@@ -1,0 +1,1539 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EcoSport | Espacios Deportivos y Áreas Verdes</title>
+    <!-- Tailwind CSS vía CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#ecfdf5',
+                            100: '#d1fae5',
+                            200: '#a7f3d0',
+                            500: '#10b981',
+                            600: '#059669',
+                            700: '#047857',
+                            800: '#065f46',
+                            900: '#064e3b',
+                        },
+                        skyaccent: {
+                            50: '#f0f9ff',
+                            100: '#e0f2fe',
+                            500: '#0ea5e9',
+                            600: '#0284c7',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Estilos personalizados para mapa interactivo y micro-interacciones HCI */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+            color: #1e293b;
+            overflow-x: hidden;
+        }
+
+        /* Patrón de cuadrícula urbana estilo Google Maps */
+        .map-canvas-bg {
+            background-color: #e2e8f0;
+            background-image: 
+                linear-gradient(to right, rgba(255, 255, 255, 0.85) 2px, transparent 2px),
+                linear-gradient(to bottom, rgba(255, 255, 255, 0.85) 2px, transparent 2px),
+                linear-gradient(to right, rgba(255, 255, 255, 0.4) 1px, transparent 1px),
+                linear-gradient(to bottom, rgba(255, 255, 255, 0.4) 1px, transparent 1px);
+            background-size: 120px 120px, 120px 120px, 30px 30px, 30px 30px;
+            transition: transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+        }
+
+        /* Animación de pulso para ubicación del usuario y pines activos */
+        @keyframes pulse-ring {
+            0% { transform: scale(0.8); opacity: 0.8; }
+            100% { transform: scale(2.2); opacity: 0; }
+        }
+        .pulse-marker::before {
+            content: '';
+            position: absolute;
+            inset: -6px;
+            border-radius: 9999px;
+            background-color: inherit;
+            animation: pulse-ring 1.8s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+            z-index: -1;
+        }
+
+        /* Scrollbar sutil y limpio */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+
+        /* Transición suave entre vistas */
+        .view-section {
+            animation: fadeIn 0.25s ease-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- ==================== BARRA DE NAVEGACIÓN PRINCIPAL (HCI: Consistencia y Visibilidad) ==================== -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-40 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between items-center h-16">
+                <!-- Logo e Identidad -->
+                <div class="flex items-center gap-3 cursor-pointer" onclick="switchTab('explore')">
+                    <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-brand-600 to-brand-800 flex items-center justify-center text-white shadow-md">
+                        <i data-lucide="trees" class="w-6 h-6"></i>
+                    </div>
+                    <div>
+                        <span class="font-extrabold text-xl tracking-tight text-slate-900">Eco<span class="text-brand-600">Sport</span></span>
+                        <span class="hidden sm:inline-block text-xs text-slate-500 block -mt-1 font-medium">Red de Espacios Activos</span>
+                    </div>
+                </div>
+
+                <!-- Navegación Desktop entre las 3 Interfaces -->
+                <nav class="hidden md:flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200" aria-label="Navegación Principal">
+                    <button id="nav-explore" onclick="switchTab('explore')" class="nav-btn flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all bg-white text-brand-700 shadow-sm">
+                        <i data-lucide="map-pin" class="w-4 h-4"></i>
+                        <span>Explorar y Mapa</span>
+                    </button>
+                    <button id="nav-calendar" onclick="switchTab('calendar')" class="nav-btn flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-slate-600 hover:text-slate-900 transition-all relative">
+                        <i data-lucide="calendar-check" class="w-4 h-4"></i>
+                        <span>Calendario y Normas</span>
+                        <span id="nav-alert-badge" class="ml-1 bg-amber-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full">3</span>
+                    </button>
+                    <button id="nav-guide" onclick="switchTab('guide')" class="nav-btn flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-slate-600 hover:text-slate-900 transition-all">
+                        <i data-lucide="sparkles" class="w-4 h-4 text-skyaccent-600"></i>
+                        <span>Guía y Asistente IA</span>
+                    </button>
+                </nav>
+
+                <!-- Estado de Usuario / Inicio de Sesión -->
+                <div class="flex items-center gap-3">
+                    <div id="user-status-container">
+                        <button onclick="openAuthModal()" class="flex items-center gap-2 bg-brand-50 hover:bg-brand-100 text-brand-700 border border-brand-200 px-3.5 py-2 rounded-xl text-sm font-semibold transition-all">
+                            <i data-lucide="user-circle" class="w-4 h-4"></i>
+                            <span id="header-user-label">Iniciar Sesión</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Navegación Móvil (Adaptabilidad Touch) -->
+            <div class="flex md:hidden border-t border-slate-100 py-2 gap-1 overflow-x-auto">
+                <button id="mob-nav-explore" onclick="switchTab('explore')" class="flex-1 flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-xs font-semibold bg-brand-50 text-brand-700">
+                    <i data-lucide="map-pin" class="w-4 h-4"></i> Mapa
+                </button>
+                <button id="mob-nav-calendar" onclick="switchTab('calendar')" class="flex-1 flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-xs font-medium text-slate-600">
+                    <i data-lucide="calendar-check" class="w-4 h-4"></i> Calendario
+                </button>
+                <button id="mob-nav-guide" onclick="switchTab('guide')" class="flex-1 flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-xs font-medium text-slate-600">
+                    <i data-lucide="sparkles" class="w-4 h-4"></i> Guía e IA
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ==================== CONTENEDOR PRINCIPAL DE VISTAS ==================== -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+        <!-- =========================================================================================
+             PRIMERA INTERFAZ: EXPLORAR Y MAPA EN VIVO (Búsqueda, Mapa estilo Google Maps, Indicaciones y Aforo)
+             ========================================================================================= -->
+        <section id="view-explore" class="view-section space-y-6">
+            <!-- Encabezado y Barra de Búsqueda Avanzada -->
+            <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200">
+                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-4">
+                    <div>
+                        <h1 class="text-2xl font-bold text-slate-900">Explora Espacios Deportivos y Áreas Verdes</h1>
+                        <p class="text-sm text-slate-500">Consulta disponibilidad en tiempo real, ubicación exacta y rutas de acceso.</p>
+                    </div>
+                    <!-- Leyenda rápida de aforo (HCI: Reconocimiento antes que recuerdo) -->
+                    <div class="flex flex-wrap items-center gap-3 text-xs font-medium bg-slate-50 px-3 py-2 rounded-xl border border-slate-200">
+                        <span class="text-slate-500 font-semibold">Estado de Aforo:</span>
+                        <span class="flex items-center gap-1.5 text-emerald-700"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Disponible (&lt;60%)</span>
+                        <span class="flex items-center gap-1.5 text-amber-700"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> Moderado (60-85%)</span>
+                        <span class="flex items-center gap-1.5 text-rose-700"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span> Lleno (&gt;85%)</span>
+                    </div>
+                </div>
+
+                <!-- Controles de Búsqueda y Filtros -->
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
+                    <div class="md:col-span-5 relative">
+                        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5"></i>
+                        <input type="text" id="search-input" oninput="filterSpaces()" placeholder="Buscar parque, cancha, zona de running..." 
+                            class="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white transition-all">
+                    </div>
+                    <div class="md:col-span-4">
+                        <select id="category-filter" onchange="filterSpaces()" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500">
+                            <option value="all">Todas las categorías</option>
+                            <option value="Fútbol">⚽ Fútbol y Césped</option>
+                            <option value="Tenis/Pádel">🎾 Tenis y Pádel</option>
+                            <option value="Áreas Verdes/Running">🌲 Áreas Verdes y Running</option>
+                            <option value="Canchas Multiuso">🏀 Canchas Multiuso</option>
+                        </select>
+                    </div>
+                    <div class="md:col-span-3">
+                        <select id="capacity-filter" onchange="filterSpaces()" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-500">
+                            <option value="all">Cualquier aforo</option>
+                            <option value="available">🟢 Solo Disponible</option>
+                            <option value="moderate">🟡 Moderado</option>
+                            <option value="full">🔴 Lleno</option>
+                        </select>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Grid Principal: Lista Lateral + Mapa Interactivo + Panel de Indicaciones y Aforo -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                
+                <!-- Columna Izquierda: Lista de Resultados (4 cols) -->
+                <div class="lg:col-span-4 space-y-3 max-h-[640px] overflow-y-auto pr-1" id="spaces-list-container">
+                    <!-- Las tarjetas se renderizan dinámicamente con JS -->
+                </div>
+
+                <!-- Columna Derecha: Mapa Interactivo estilo Google Maps + Indicaciones y Aforo (8 cols) -->
+                <div class="lg:col-span-8 flex flex-col gap-5">
+                    
+                    <!-- Simulador de Mapa Urbano de Alta Fidelidad -->
+                    <div class="relative w-full h-[380px] rounded-2xl overflow-hidden border border-slate-300 shadow-sm bg-slate-200 select-none">
+                        <!-- Lienzo escalable del mapa -->
+                        <div id="interactive-map-canvas" class="map-canvas-bg w-full h-full relative origin-center">
+                            <!-- Elementos geográficos simulados (Parques, Río, Avenidas) -->
+                            <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 800 400" preserveAspectRatio="none">
+                                <!-- Zonas Verdes / Parques -->
+                                <path d="M 60 40 Q 180 20 240 90 T 210 210 Q 110 220 50 150 Z" fill="#bbf7d0" opacity="0.75"/>
+                                <path d="M 480 180 Q 620 150 720 220 T 690 360 Q 530 370 470 290 Z" fill="#bbf7d0" opacity="0.75"/>
+                                <ellipse cx="420" cy="85" rx="95" ry="45" fill="#d1fae5" opacity="0.8"/>
+                                
+                                <!-- Río / Canal Azul -->
+                                <path d="M 0 310 Q 220 280 400 330 T 800 290" fill="none" stroke="#7dd3fc" stroke-width="18" stroke-linecap="round" opacity="0.8"/>
+                                
+                                <!-- Avenidas Principales -->
+                                <path d="M 0 140 L 800 140" stroke="#ffffff" stroke-width="10"/>
+                                <path d="M 330 0 L 330 400" stroke="#ffffff" stroke-width="10"/>
+                                <path d="M 120 0 L 580 400" stroke="#fef08a" stroke-width="6" opacity="0.9"/>
+
+                                <!-- Ruta dinámica trazada hacia el espacio seleccionado -->
+                                <path id="map-route-line" d="M 330 220 L 330 140 L 180 140 L 180 110" fill="none" stroke="#0284c7" stroke-width="5" stroke-dasharray="8 6" stroke-linecap="round"/>
+                            </svg>
+
+                            <!-- Etiquetas de Calles -->
+                            <span class="absolute top-[128px] left-6 text-[10px] font-bold tracking-wider uppercase text-slate-500 bg-white/80 px-1.5 rounded">Av. Los Parques</span>
+                            <span class="absolute top-6 left-[338px] text-[10px] font-bold tracking-wider uppercase text-slate-500 bg-white/80 px-1.5 rounded">Blvd. Deportivo</span>
+                            <span class="absolute bottom-12 right-12 text-[10px] font-semibold text-sky-700 bg-sky-100/90 px-2 py-0.5 rounded-full">Río Verde</span>
+
+                            <!-- Marcador "Tú estás aquí" -->
+                            <div id="user-location-pin" style="left: 41.2%; top: 55%;" class="absolute -translate-x-1/2 -translate-y-1/2 z-10 flex flex-col items-center">
+                                <div class="w-4 h-4 bg-skyaccent-600 border-2 border-white rounded-full shadow-md pulse-marker"></div>
+                                <span class="mt-1 text-[10px] font-bold bg-slate-900 text-white px-2 py-0.5 rounded-full shadow">Tu ubicación</span>
+                            </div>
+
+                            <!-- Contenedor de Pines de Espacios Deportivos -->
+                            <div id="map-pins-container" class="absolute inset-0 z-20">
+                                <!-- Pines generados dinámicamente -->
+                            </div>
+                        </div>
+
+                        <!-- Barra superior flotante dentro del mapa -->
+                        <div class="absolute top-3 left-3 bg-white/95 backdrop-blur-sm px-3 py-1.5 rounded-xl shadow border border-slate-200 flex items-center gap-2 text-xs font-semibold text-slate-700 z-30">
+                            <span class="w-2 h-2 rounded-full bg-brand-500 animate-pulse"></span>
+                            <span>Mapa Interactivo en Vivo • Zona Metropolitana</span>
+                        </div>
+
+                        <!-- Controles tipo Google Maps (Zoom y Centrar) -->
+                        <div class="absolute bottom-4 right-4 flex flex-col gap-2 z-30">
+                            <button onclick="centerMap()" title="Centrar en mi ubicación" class="w-9 h-9 bg-white hover:bg-slate-50 text-slate-700 rounded-xl shadow-md border border-slate-200 flex items-center justify-center transition">
+                                <i data-lucide="locate-fixed" class="w-4 h-4 text-skyaccent-600"></i>
+                            </button>
+                            <div class="flex flex-col bg-white rounded-xl shadow-md border border-slate-200 overflow-hidden">
+                                <button onclick="zoomMap(0.15)" title="Acercar" class="w-9 h-9 hover:bg-slate-50 text-slate-700 flex items-center justify-center border-b border-slate-100 font-bold">+</button>
+                                <button onclick="zoomMap(-0.15)" title="Alejar" class="w-9 h-9 hover:bg-slate-50 text-slate-700 flex items-center justify-center font-bold">−</button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Panel Inferior: Indicaciones de Ruta + Monitor de Aforo en Tiempo Real -->
+                    <div id="selected-space-detail" class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm grid grid-cols-1 md:grid-cols-12 gap-6">
+                        <!-- Se llena dinámicamente con el espacio seleccionado -->
+                    </div>
+
+                </div>
+            </div>
+        </section>
+
+
+        <!-- =========================================================================================
+             SEGUNDA INTERFAZ: CALENDARIO, NORMATIVAS Y ALERTAS
+             ========================================================================================= -->
+        <section id="view-calendar" class="view-section hidden space-y-6">
+            
+            <!-- Encabezado con Selector de Zona Global para esta vista -->
+            <div class="bg-white p-5 rounded-2xl shadow-sm border border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <div>
+                    <h1 class="text-2xl font-bold text-slate-900">Disponibilidad, Normativas y Precauciones</h1>
+                    <p class="text-sm text-slate-500">Consulta espacios libres por mes o semana, revisa reglas de ingreso y mantente al tanto de avisos.</p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <label for="calendar-space-selector" class="text-xs font-semibold text-slate-500 uppercase">Zona:</label>
+                    <select id="calendar-space-selector" onchange="onCalendarSpaceChange()" class="bg-brand-50 border border-brand-200 text-brand-900 font-semibold text-sm rounded-xl px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-500">
+                        <!-- Opciones llenadas dinámicamente -->
+                    </select>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                
+                <!-- Columna Principal (7 cols): Calendario Interactivo Mensual / Semanal -->
+                <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-sm p-5 flex flex-col justify-between">
+                    <div>
+                        <!-- Controles del Calendario -->
+                        <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-slate-100">
+                            <div class="flex items-center gap-2">
+                                <button onclick="changeCalendarOffset(-1)" class="p-2 rounded-lg hover:bg-slate-100 text-slate-600 transition" aria-label="Anterior">
+                                    <i data-lucide="chevron-left" class="w-5 h-5"></i>
+                                </button>
+                                <h2 id="calendar-period-title" class="text-lg font-bold text-slate-800 min-w-[160px] text-center">Diciembre 2026</h2>
+                                <button onclick="changeCalendarOffset(1)" class="p-2 rounded-lg hover:bg-slate-100 text-slate-600 transition" aria-label="Siguiente">
+                                    <i data-lucide="chevron-right" class="w-5 h-5"></i>
+                                </button>
+                            </div>
+
+                            <!-- Selector Vista Mes / Semana -->
+                            <div class="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200">
+                                <button id="btn-view-month" onclick="setCalendarMode('month')" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-brand-700 shadow-sm transition">Vista Mes</button>
+                                <button id="btn-view-week" onclick="setCalendarMode('week')" class="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 transition">Vista Semana</button>
+                            </div>
+                        </div>
+
+                        <!-- Leyenda de Disponibilidad -->
+                        <div class="flex items-center gap-4 my-3 text-xs text-slate-600">
+                            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Alta disponibilidad</span>
+                            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> Pocos cupos</span>
+                            <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span> Completo / Mantenimiento</span>
+                        </div>
+
+                        <!-- Cuadrícula del Calendario -->
+                        <div id="calendar-grid-container" class="mt-2">
+                            <!-- Renderizado dinámico de días o franjas semanales -->
+                        </div>
+                    </div>
+
+                    <!-- Panel de Reserva Rápida para el día seleccionado -->
+                    <div class="mt-6 pt-4 border-t border-slate-100 bg-slate-50 rounded-xl p-4">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+                            <div>
+                                <span class="text-xs font-semibold text-brand-700 uppercase tracking-wider">Horarios disponibles</span>
+                                <h3 id="selected-date-heading" class="text-base font-bold text-slate-900">Selecciona un día en el calendario</h3>
+                            </div>
+                            <span id="slots-count-badge" class="text-xs font-semibold bg-emerald-100 text-emerald-800 px-2.5 py-1 rounded-full self-start">4 franjas libres</span>
+                        </div>
+                        <div id="time-slots-container" class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                            <!-- Botones de horarios generados por JS -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Columna Derecha (5 cols): Reporte de Reglas/Recomendaciones + Notificaciones -->
+                <div class="lg:col-span-5 space-y-6">
+                    
+                    <!-- Reporte de Reglas y Recomendaciones de la Zona -->
+                    <div id="rules-report-card" class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+                        <!-- Contenido dinámico según la zona seleccionada -->
+                    </div>
+
+                    <!-- Apartado de Notificaciones y Precauciones -->
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+                        <div class="flex items-center justify-between mb-4">
+                            <div class="flex items-center gap-2">
+                                <div class="w-8 h-8 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center">
+                                    <i data-lucide="bell-ring" class="w-4 h-4"></i>
+                                </div>
+                                <div>
+                                    <h3 class="font-bold text-slate-900 text-base">Notificaciones y Precauciones</h3>
+                                    <p class="text-xs text-slate-500">Cambios de fecha, clima y mantenimiento</p>
+                                </div>
+                            </div>
+                            <button onclick="markAllNotificationsRead()" class="text-xs font-semibold text-skyaccent-600 hover:underline">Marcar leídas</button>
+                        </div>
+
+                        <div id="notifications-list" class="space-y-3 max-h-[290px] overflow-y-auto pr-1">
+                            <!-- Alertas renderizadas por JS -->
+                        </div>
+                    </div>
+
+                </div>
+            </div>
+        </section>
+
+
+        <!-- =========================================================================================
+             TERCERA INTERFAZ: GUÍA INFORMATIVA Y ASISTENTE IA
+             ========================================================================================= -->
+        <section id="view-guide" class="view-section hidden space-y-6">
+            
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                
+                <!-- Columna Izquierda (7 cols): Resúmenes Claros + Todo Acerca de las Zonas -->
+                <div class="lg:col-span-7 space-y-6">
+                    
+                    <!-- Bloque 1: Resúmenes Simples y Claros de cada Zona (Lectura Fácil / HCI) -->
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+                        <div class="flex items-center gap-2.5 mb-4">
+                            <div class="w-9 h-9 rounded-xl bg-brand-100 text-brand-700 flex items-center justify-center">
+                                <i data-lucide="book-open-check" class="w-5 h-5"></i>
+                            </div>
+                            <div>
+                                <h2 class="text-lg font-bold text-slate-900">Guía Rápida de Nuestros Espacios</h2>
+                                <p class="text-xs text-slate-500">Resúmenes claros y directos para elegir tu lugar ideal.</p>
+                            </div>
+                        </div>
+
+                        <div id="simple-summaries-grid" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                            <!-- Tarjetas de resumen simple generadas dinámicamente -->
+                        </div>
+                    </div>
+
+                    <!-- Bloque 2: Todo Acerca de las Zonas Deportivas y Áreas Verdes (Acordeones Interactivos) -->
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-sm p-5">
+                        <div class="flex items-center gap-2.5 mb-4">
+                            <div class="w-9 h-9 rounded-xl bg-skyaccent-100 text-skyaccent-600 flex items-center justify-center">
+                                <i data-lucide="info" class="w-5 h-5"></i>
+                            </div>
+                            <div>
+                                <h2 class="text-lg font-bold text-slate-900">Todo Acerca de las Zonas y Áreas Verdes</h2>
+                                <p class="text-xs text-slate-500">Conoce cómo funcionan, sus beneficios y servicios comunitarios.</p>
+                            </div>
+                        </div>
+
+                        <div class="space-y-2.5" id="encyclopedia-accordion">
+                            <!-- Acordeón 1 -->
+                            <div class="border border-slate-200 rounded-xl overflow-hidden">
+                                <button onclick="toggleAccordion('acc-1')" class="w-full flex items-center justify-between p-4 bg-slate-50 hover:bg-slate-100 text-left font-semibold text-sm text-slate-800 transition">
+                                    <span class="flex items-center gap-2"><i data-lucide="heart-pulse" class="w-4 h-4 text-brand-600"></i> Beneficios para la Salud y Bienestar</span>
+                                    <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400"></i>
+                                </button>
+                                <div id="acc-1" class="p-4 text-sm text-slate-600 bg-white border-t border-slate-100 leading-relaxed">
+                                    Practicar actividad física al aire libre reduce hasta en un 30% los niveles de cortisol (estrés), mejora la capacidad cardiovascular y fomenta la convivencia vecinal. Nuestras áreas verdes cuentan con microclimas frescos gracias a la arborización nativa.
+                                </div>
+                            </div>
+
+                            <!-- Acordeón 2 -->
+                            <div class="border border-slate-200 rounded-xl overflow-hidden">
+                                <button onclick="toggleAccordion('acc-2')" class="w-full flex items-center justify-between p-4 bg-slate-50 hover:bg-slate-100 text-left font-semibold text-sm text-slate-800 transition">
+                                    <span class="flex items-center gap-2"><i data-lucide="accessibility" class="w-4 h-4 text-skyaccent-600"></i> Accesibilidad Universal e Inclusión</span>
+                                    <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400"></i>
+                                </button>
+                                <div id="acc-2" class="hidden p-4 text-sm text-slate-600 bg-white border-t border-slate-100 leading-relaxed">
+                                    El 100% de nuestros accesos principales cuentan con rampas antideslizantes, señalética podotáctil, baños adaptados y zonas de descanso sombreadas cada 150 metros para adultos mayores y personas con movilidad reducida.
+                                </div>
+                            </div>
+
+                            <!-- Acordeón 3 -->
+                            <div class="border border-slate-200 rounded-xl overflow-hidden">
+                                <button onclick="toggleAccordion('acc-3')" class="w-full flex items-center justify-between p-4 bg-slate-50 hover:bg-slate-100 text-left font-semibold text-sm text-slate-800 transition">
+                                    <span class="flex items-center gap-2"><i data-lucide="leaf" class="w-4 h-4 text-emerald-600"></i> Sostenibilidad y Cuidado Ambiental</span>
+                                    <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400"></i>
+                                </button>
+                                <div id="acc-3" class="hidden p-4 text-sm text-slate-600 bg-white border-t border-slate-100 leading-relaxed">
+                                    Utilizamos iluminación solar LED inteligente, riego tecnificado con agua tratada y estaciones de reciclaje diferenciadas. Te invitamos a traer tu botella reutilizable y usar los puntos de hidratación gratuitos.
+                                </div>
+                            </div>
+
+                            <!-- Acordeón 4 -->
+                            <div class="border border-slate-200 rounded-xl overflow-hidden">
+                                <button onclick="toggleAccordion('acc-4')" class="w-full flex items-center justify-between p-4 bg-slate-50 hover:bg-slate-100 text-left font-semibold text-sm text-slate-800 transition">
+                                    <span class="flex items-center gap-2"><i data-lucide="shield-check" class="w-4 h-4 text-indigo-600"></i> Uso Gratuito, Reservas y Seguridad</span>
+                                    <i data-lucide="chevron-down" class="w-4 h-4 text-slate-400"></i>
+                                </button>
+                                <div id="acc-4" class="hidden p-4 text-sm text-slate-600 bg-white border-t border-slate-100 leading-relaxed">
+                                    El ingreso a senderos y áreas verdes es libre sin reserva. Para canchas de fútbol, tenis o multiuso se recomienda reservar turno gratuito de 60 minutos para garantizar orden y evitar esperas innecesarias.
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Columna Derecha (5 cols): ASISTENTE IA INTERACTIVO (Reservas, Login y Navegación) -->
+                <div class="lg:col-span-5">
+                    <div class="bg-white rounded-2xl border border-slate-200 shadow-md flex flex-col h-[660px] overflow-hidden sticky top-20">
+                        <!-- Cabecera del Asistente IA -->
+                        <div class="bg-gradient-to-r from-brand-700 via-brand-600 to-skyaccent-600 p-4 text-white flex items-center justify-between">
+                            <div class="flex items-center gap-3">
+                                <div class="w-10 h-10 rounded-full bg-white/20 backdrop-blur-sm flex items-center justify-center border border-white/30">
+                                    <i data-lucide="bot" class="w-6 h-6 text-white"></i>
+                                </div>
+                                <div>
+                                    <h3 class="font-bold text-base flex items-center gap-1.5">
+                                        Asistente EcoBot IA
+                                        <span class="w-2 h-2 rounded-full bg-emerald-300 animate-ping"></span>
+                                    </h3>
+                                    <p class="text-xs text-brand-100">Te ayudo a reservar, iniciar sesión o navegar</p>
+                                </div>
+                            </div>
+                            <button onclick="resetChat()" title="Reiniciar conversación" class="p-2 hover:bg-white/15 rounded-lg transition">
+                                <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+
+                        <!-- Historial de Mensajes del Chat -->
+                        <div id="ai-chat-messages" class="flex-1 p-4 overflow-y-auto space-y-3 bg-slate-50/70">
+                            <!-- Mensaje de Bienvenida inicial -->
+                            <div class="flex items-start gap-2.5">
+                                <div class="w-7 h-7 rounded-full bg-brand-600 text-white flex items-center justify-center shrink-0 mt-0.5 text-xs font-bold">IA</div>
+                                <div class="bg-white border border-slate-200 rounded-2xl rounded-tl-none p-3.5 text-sm text-slate-700 shadow-sm space-y-2">
+                                    <p>¡Hola! Soy <strong>EcoBot</strong>, tu asistente inteligente. ¿En qué te apoyo hoy?</p>
+                                    <ul class="text-xs text-slate-600 space-y-1 list-disc pl-4">
+                                        <li>Preparar los datos para <strong>reservar una cancha</strong>.</li>
+                                        <li>Ayudarte a <strong>iniciar sesión</strong> en tu cuenta.</li>
+                                        <li>Llevarte directo al <strong>mapa, calendario o alertas</strong>.</li>
+                                    </ul>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Chips de Acciones Rápidas (HCI: Reducción de carga cognitiva) -->
+                        <div class="px-3 py-2 bg-white border-t border-slate-100 flex gap-1.5 overflow-x-auto">
+                            <button onclick="sendQuickPrompt('Quiero reservar una cancha')" class="shrink-0 text-xs font-medium bg-brand-50 hover:bg-brand-100 text-brand-700 border border-brand-200 px-3 py-1.5 rounded-full transition">
+                                📅 Datos para reservar
+                            </button>
+                            <button onclick="sendQuickPrompt('Ayúdame a iniciar sesión')" class="shrink-0 text-xs font-medium bg-skyaccent-50 hover:bg-skyaccent-100 text-skyaccent-700 border border-skyaccent-200 px-3 py-1.5 rounded-full transition">
+                                🔐 Iniciar sesión
+                            </button>
+                            <button onclick="sendQuickPrompt('Llévame al mapa en vivo')" class="shrink-0 text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-full transition">
+                                🗺️ Ir al Mapa
+                            </button>
+                            <button onclick="sendQuickPrompt('Ver calendario y alertas')" class="shrink-0 text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-1.5 rounded-full transition">
+                                ⚠️ Ver Alertas
+                            </button>
+                        </div>
+
+                        <!-- Caja de Entrada de Texto -->
+                        <form onsubmit="handleChatSubmit(event)" class="p-3 bg-white border-t border-slate-200 flex items-center gap-2">
+                            <input type="text" id="ai-chat-input" placeholder="Escribe aquí (ej. Llévame al mapa, reservar...)" 
+                                class="flex-1 bg-slate-100 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 focus:bg-white">
+                            <button type="submit" class="bg-brand-600 hover:bg-brand-700 text-white p-2.5 rounded-xl shadow-sm transition flex items-center justify-center">
+                                <i data-lucide="send" class="w-4 h-4"></i>
+                            </button>
+                        </form>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+    </main>
+
+    <!-- ==================== MODAL DE INICIO DE SESIÓN / REGISTRO ==================== -->
+    <div id="auth-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200 animate-[fadeIn_0.2s_ease-out]">
+            <div class="flex justify-between items-center mb-4">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-brand-100 text-brand-700 flex items-center justify-center">
+                        <i data-lucide="user-check" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-lg font-bold text-slate-900">Acceso Ciudadano EcoSport</h3>
+                        <p class="text-xs text-slate-500">Gestiona tus reservas y alertas personalizadas</p>
+                    </div>
+                </div>
+                <button onclick="closeAuthModal()" class="text-slate-400 hover:text-slate-600 p-1">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <form onsubmit="submitLoginForm(event)" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Nombre Completo</label>
+                    <input type="text" id="login-name" required value="Camila Mendoza" class="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 focus:outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Correo Electrónico</label>
+                    <input type="email" id="login-email" required value="camila.mendoza@ejemplo.com" class="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 focus:outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Documento / ID Deportivo (Opcional)</label>
+                    <input type="text" id="login-dni" placeholder="Ej. 45892103" class="w-full px-3.5 py-2.5 border border-slate-200 rounded-xl text-sm focus:ring-2 focus:ring-brand-500 focus:outline-none">
+                </div>
+                <div class="pt-2 flex gap-2">
+                    <button type="button" onclick="closeAuthModal()" class="flex-1 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 hover:bg-slate-50">Cancelar</button>
+                    <button type="submit" class="flex-1 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-sm">Ingresar Ahora</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL DE CONFIRMACIÓN DE RESERVA ==================== -->
+    <div id="booking-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-50 hidden items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl border border-slate-200">
+            <div class="flex items-center gap-3 mb-4">
+                <div class="w-10 h-10 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                    <i data-lucide="calendar-plus" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h3 class="text-lg font-bold text-slate-900">Confirmar Reserva Gratuita</h3>
+                    <p id="booking-modal-subtitle" class="text-xs text-slate-500">Parque Central Deportivo</p>
+                </div>
+            </div>
+            <form onsubmit="confirmBookingSubmit(event)" class="space-y-3.5">
+                <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs space-y-1">
+                    <p><span class="text-slate-500">Espacio:</span> <strong id="bm-space" class="text-slate-800"></strong></p>
+                    <p><span class="text-slate-500">Fecha y Hora:</span> <strong id="bm-datetime" class="text-brand-700"></strong></p>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Titular de la Reserva</label>
+                    <input type="text" id="bm-user" required placeholder="Tu nombre completo" class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Número de asistentes (Máx. 12)</label>
+                    <input type="number" id="bm-guests" min="1" max="12" value="4" required class="w-full px-3 py-2 border border-slate-200 rounded-xl text-sm">
+                </div>
+                <div class="flex gap-2 pt-2">
+                    <button type="button" onclick="closeBookingModal()" class="flex-1 py-2.5 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600">Cancelar</button>
+                    <button type="submit" class="flex-1 py-2.5 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-semibold shadow-sm">Confirmar Turno</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== NOTIFICACIÓN TOAST FLOTANTE (HCI: Retroalimentación Inmediata) ==================== -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- ==================== LÓGICA JAVASCRIPT INTEGRADA ==================== -->
+    <script>
+        // 1. DATOS MAESTROS DE ESPACIOS DEPORTIVOS Y ÁREAS VERDES
+        const SPACES_DATA = [
+            {
+                id: 'parque-central',
+                name: 'Parque Central Deportivo',
+                category: 'Fútbol',
+                address: 'Av. Los Parques 450, Sector Norte',
+                distance: '1.2 km',
+                walkTime: '14 min',
+                bikeTime: '5 min',
+                carTime: '4 min',
+                currentOccupancy: 38,
+                maxCapacity: 80,
+                mapPos: { x: 22.5, y: 27.5 },
+                routeSvg: 'M 330 220 L 330 140 L 180 140 L 180 110',
+                directions: [
+                    'Sal hacia el norte por Blvd. Deportivo (400 m).',
+                    'Gira a la izquierda en Av. Los Parques (650 m).',
+                    'Ingresa por el Portón Norte junto a la ciclovía.'
+                ],
+                hours: '06:00 AM - 10:00 PM',
+                accessibility: '100% Accesible (Rampas y baños adaptados)',
+                simpleSummary: 'Canchas de césped sintético de última generación rodeadas de árboles. Ideal para partidos de fútbol 7 y entrenamiento grupal.',
+                services: ['Iluminación LED', 'Bebederos', 'Vestuarios', 'Estacionamiento bici'],
+                rules: [
+                    'Uso obligatorio de zapatillas deportivas (prohibido tacos de aluminio).',
+                    'No ingresar con envases de vidrio ni bebidas alcohólicas.',
+                    'Respetar el turno reservado de 60 minutos.'
+                ],
+                recommendations: [
+                    'Llevar botella de agua reutilizable (hay puntos de recarga).',
+                    'Aplicar protector solar en horarios de 10:00 AM a 4:00 PM.',
+                    'Llegar 10 minutos antes para el registro en caseta.'
+                ]
+            },
+            {
+                id: 'bosque-el-sol',
+                name: 'Bosque Urbano El Sol',
+                category: 'Áreas Verdes/Running',
+                address: 'Paseo del Río 120, Zona Este',
+                distance: '2.4 km',
+                walkTime: '28 min',
+                bikeTime: '9 min',
+                carTime: '7 min',
+                currentOccupancy: 95,
+                maxCapacity: 150,
+                mapPos: { x: 74, y: 65 },
+                routeSvg: 'M 330 220 L 450 220 L 592 260',
+                directions: [
+                    'Toma la senda peatonal hacia el este cruzando Blvd. Deportivo.',
+                    'Continúa paralelo al Río Verde durante 1.5 km.',
+                    'Accede por el Puente de Madera El Sol.'
+                ],
+                hours: '05:30 AM - 09:00 PM',
+                accessibility: 'Sendero principal pavimentado apto para sillas de ruedas',
+                simpleSummary: 'Pulmón verde con circuito de trote de 3.2 km bajo sombra natural, estaciones de calistenia y zonas tranquilas para yoga o lectura.',
+                services: ['Circuito Running', 'Zona Yoga', 'Calistenia', 'Seguridad 24/7'],
+                rules: [
+                    'Mascotas permitidas únicamente con correa y bolsa de desechos.',
+                    'Mantenerse dentro de los senderos señalizados para proteger la flora.',
+                    'Prohibido encender fogatas o usar parlantes a alto volumen.'
+                ],
+                recommendations: [
+                    'Ideal para correr temprano en la mañana o al atardecer.',
+                    'Usar repelente ecológico en zonas cercanas al río.',
+                    'Calzado con buena amortiguación para el circuito de tierra compactada.'
+                ]
+            },
+            {
+                id: 'complejo-alamos',
+                name: 'Complejo Verde Los Álamos',
+                category: 'Tenis/Pádel',
+                address: 'Calle Los Álamos 890, Centro',
+                distance: '0.9 km',
+                walkTime: '11 min',
+                bikeTime: '4 min',
+                carTime: '3 min',
+                currentOccupancy: 44,
+                maxCapacity: 48,
+                mapPos: { x: 52.5, y: 21 },
+                routeSvg: 'M 330 220 L 330 85 L 420 85',
+                directions: [
+                    'Avanza 2 cuadras al norte por Blvd. Deportivo.',
+                    'Dobla a la derecha hacia la rotonda Los Álamos.',
+                    'El complejo se encuentra frente a la plaza ecológica.'
+                ],
+                hours: '07:00 AM - 10:30 PM',
+                accessibility: 'Acceso a nivel en canchas 1 y 2',
+                simpleSummary: '4 canchas rápidas de tenis y 3 de pádel con muros panorámicos y áreas de descanso arboladas.',
+                services: ['Préstamo de raquetas', 'Iluminación nocturna', 'Cafetería saludable', 'Wi-Fi'],
+                rules: [
+                    'Calzado de suela lisa que no marque la superficie acrílica.',
+                    'Máximo 4 jugadores por cancha simultáneamente.',
+                    'Cancelación de reserva con mínimo 2 horas de anticipación.'
+                ],
+                recommendations: [
+                    'Reservar con anticipación en horarios nocturnos (alta demanda).',
+                    'Traer toalla personal y gorra para partidos diurnos.'
+                ]
+            },
+            {
+                id: 'canchas-mirador',
+                name: 'Canchas Abiertas Mirador',
+                category: 'Canchas Multiuso',
+                address: 'Mirador Sur s/n, Colina Verde',
+                distance: '1.8 km',
+                walkTime: '22 min',
+                bikeTime: '8 min',
+                carTime: '6 min',
+                currentOccupancy: 18,
+                maxCapacity: 60,
+                mapPos: { x: 28, y: 76 },
+                routeSvg: 'M 330 220 L 225 304',
+                directions: [
+                    'Dirígete al suroeste por la ciclovía diagonal.',
+                    'Cruza el puente peatonal sobre Río Verde.',
+                    'Sube la rampa panorámica hasta la terraza deportiva.'
+                ],
+                hours: '06:30 AM - 09:30 PM',
+                accessibility: 'Rampa panorámica de pendiente suave',
+                simpleSummary: 'Canchas abiertas de baloncesto y voleibol con vista panorámica de toda la ciudad y brisa fresca.',
+                services: ['Aros profesionales', 'Gradas con sombra', 'Bebederos', 'Enfermería'],
+                rules: [
+                    'Uso compartido respetuoso en horarios sin reserva.',
+                    'Prohibido colgarse de los aros o redes.',
+                    'Depositar residuos en los contenedores de reciclaje.'
+                ],
+                recommendations: [
+                    'Excelente lugar para ir en grupo al atardecer.',
+                    'Llevar cortavientos ligero después de las 6:00 PM.'
+                ]
+            }
+        ];
+
+        // Notificaciones iniciales
+        let NOTIFICATIONS_DATA = [
+            {
+                id: 1,
+                type: 'warning',
+                title: 'Mantenimiento preventivo en Parque Central',
+                desc: 'El viernes 11 de diciembre la Cancha 2 cerrará de 08:00 a 12:00 por cepillado de césped.',
+                time: 'Hace 25 min',
+                unread: true
+            },
+            {
+                id: 2,
+                type: 'info',
+                title: 'Cambio de horario por evento comunitario',
+                desc: 'Bosque Urbano El Sol abrirá desde las 05:00 AM este domingo por la Carrera Verde 5K.',
+                time: 'Hace 2 horas',
+                unread: true
+            },
+            {
+                id: 3,
+                type: 'alert',
+                title: 'Precaución por radiación UV alta',
+                desc: 'Se recomienda hidratación constante y uso de bloqueador entre las 11:00 y 15:00 hrs.',
+                time: 'Hoy, 09:00 AM',
+                unread: true
+            }
+        ];
+
+        // Estado global de la aplicación
+        let state = {
+            activeTab: 'explore',
+            selectedSpaceId: 'parque-central',
+            mapZoom: 1,
+            calendarMode: 'month',
+            calendarMonthOffset: 0,
+            selectedDay: 10,
+            currentUser: null,
+            pendingBooking: null,
+            aiFlowState: null // Para guiar al usuario paso a paso en el chat
+        };
+
+        // ==================== INICIALIZACIÓN ====================
+        window.onload = function () {
+            lucide.createIcons();
+            renderExploreList();
+            renderMapPins();
+            renderSelectedSpaceDetail();
+            populateCalendarSelector();
+            renderCalendar();
+            renderRulesReport();
+            renderNotifications();
+            renderSimpleSummaries();
+        };
+
+        // ==================== NAVEGACIÓN ENTRE LAS 3 INTERFACES ====================
+        function switchTab(tabName) {
+            state.activeTab = tabName;
+
+            // Ocultar todas las vistas
+            document.querySelectorAll('.view-section').forEach(sec => sec.classList.add('hidden'));
+            // Mostrar la seleccionada
+            document.getElementById(`view-${tabName}`).classList.remove('hidden');
+
+            // Actualizar estilos de botones Desktop
+            const tabs = ['explore', 'calendar', 'guide'];
+            tabs.forEach(t => {
+                const btn = document.getElementById(`nav-${t}`);
+                const mobBtn = document.getElementById(`mob-nav-${t}`);
+                if (t === tabName) {
+                    btn.className = 'nav-btn flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold transition-all bg-white text-brand-700 shadow-sm';
+                    mobBtn.className = 'flex-1 flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-xs font-semibold bg-brand-50 text-brand-700';
+                } else {
+                    btn.className = 'nav-btn flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium text-slate-600 hover:text-slate-900 transition-all relative';
+                    mobBtn.className = 'flex-1 flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-xs font-medium text-slate-600';
+                }
+            });
+
+            lucide.createIcons();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        // Helper para calcular estado de aforo
+        function getOccupancyStatus(current, max) {
+            const pct = Math.round((current / max) * 100);
+            if (pct < 60) {
+                return { pct, label: 'Disponible', key: 'available', colorBg: 'bg-emerald-500', colorText: 'text-emerald-700', badgeBg: 'bg-emerald-50 border-emerald-200' };
+            } else if (pct <= 85) {
+                return { pct, label: 'Moderado', key: 'moderate', colorBg: 'bg-amber-500', colorText: 'text-amber-700', badgeBg: 'bg-amber-50 border-amber-200' };
+            } else {
+                return { pct, label: 'Lleno', key: 'full', colorBg: 'bg-rose-500', colorText: 'text-rose-700', badgeBg: 'bg-rose-50 border-rose-200' };
+            }
+        }
+
+        // ==================== LÓGICA PRIMERA INTERFAZ: EXPLORAR Y MAPA ====================
+        function filterSpaces() {
+            renderExploreList();
+            renderMapPins();
+        }
+
+        function getFilteredSpaces() {
+            const query = document.getElementById('search-input').value.toLowerCase().trim();
+            const cat = document.getElementById('category-filter').value;
+            const cap = document.getElementById('capacity-filter').value;
+
+            return SPACES_DATA.filter(space => {
+                const status = getOccupancyStatus(space.currentOccupancy, space.maxCapacity);
+                const matchesQuery = space.name.toLowerCase().includes(query) || space.address.toLowerCase().includes(query) || space.category.toLowerCase().includes(query);
+                const matchesCat = cat === 'all' || space.category === cat;
+                const matchesCap = cap === 'all' || status.key === cap;
+                return matchesQuery && matchesCat && matchesCap;
+            });
+        }
+
+        function renderExploreList() {
+            const container = document.getElementById('spaces-list-container');
+            const filtered = getFilteredSpaces();
+
+            if (filtered.length === 0) {
+                container.innerHTML = `
+                    <div class="bg-white p-6 rounded-2xl border border-slate-200 text-center space-y-2">
+                        <p class="text-sm font-semibold text-slate-700">No encontramos espacios con esos filtros</p>
+                        <p class="text-xs text-slate-500">Intenta limpiar la búsqueda o cambiar el nivel de aforo.</p>
+                    </div>`;
+                return;
+            }
+
+            container.innerHTML = filtered.map(space => {
+                const st = getOccupancyStatus(space.currentOccupancy, space.maxCapacity);
+                const isSelected = space.id === state.selectedSpaceId;
+
+                return `
+                    <div onclick="selectSpace('${space.id}')" 
+                        class="cursor-pointer rounded-2xl p-4 border transition-all ${isSelected ? 'bg-brand-50/60 border-brand-500 ring-2 ring-brand-500/20 shadow-sm' : 'bg-white border-slate-200 hover:border-brand-300 shadow-xs'}">
+                        <div class="flex justify-between items-start gap-2">
+                            <div>
+                                <span class="text-[11px] font-semibold uppercase tracking-wider text-brand-700">${space.category}</span>
+                                <h3 class="font-bold text-slate-900 text-base leading-snug">${space.name}</h3>
+                            </div>
+                            <span class="shrink-0 text-[11px] font-bold px-2.5 py-1 rounded-full border ${st.badgeBg} ${st.colorText}">
+                                ${st.label} (${st.pct}%)
+                            </span>
+                        </div>
+                        <p class="text-xs text-slate-500 mt-1 flex items-center gap-1">
+                            <i data-lucide="map-pin" class="w-3.5 h-3.5 text-slate-400 shrink-0"></i> ${space.address}
+                        </p>
+                        
+                        <!-- Mini barra de aforo -->
+                        <div class="mt-3">
+                            <div class="flex justify-between text-[11px] text-slate-600 mb-1">
+                                <span>Aforo: <strong>${space.currentOccupancy}</strong> / ${space.maxCapacity} pers.</span>
+                                <span class="font-semibold text-skyaccent-600">${space.distance} • ${space.walkTime} a pie</span>
+                            </div>
+                            <div class="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                                <div class="h-full ${st.colorBg} rounded-full transition-all duration-500" style="width: ${st.pct}%"></div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            lucide.createIcons();
+        }
+
+        function renderMapPins() {
+            const container = document.getElementById('map-pins-container');
+            const filtered = getFilteredSpaces();
+
+            container.innerHTML = filtered.map(space => {
+                const st = getOccupancyStatus(space.currentOccupancy, space.maxCapacity);
+                const isSelected = space.id === state.selectedSpaceId;
+
+                return `
+                    <button onclick="selectSpace('${space.id}')" 
+                        style="left: ${space.mapPos.x}%; top: ${space.mapPos.y}%;"
+                        class="absolute -translate-x-1/2 -translate-y-full group focus:outline-none transition-transform duration-200 ${isSelected ? 'scale-115 z-30' : 'hover:scale-110 z-20'}">
+                        
+                        <!-- Etiqueta flotante del pin -->
+                        <div class="mb-1 px-2.5 py-1 rounded-lg shadow-md text-xs font-bold whitespace-nowrap border transition-all
+                            ${isSelected ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-800 border-slate-200 group-hover:bg-slate-900 group-hover:text-white'}">
+                            ${space.name} <span class="opacity-80">(${st.pct}%)</span>
+                        </div>
+
+                        <!-- Marcador circular tipo pin -->
+                        <div class="mx-auto w-7 h-7 rounded-full ${st.colorBg} border-2 border-white shadow-lg flex items-center justify-center text-white ${isSelected ? 'pulse-marker' : ''}">
+                            <i data-lucide="map-pin" class="w-4 h-4"></i>
+                        </div>
+                    </button>
+                `;
+            }).join('');
+
+            lucide.createIcons();
+        }
+
+        function selectSpace(spaceId) {
+            state.selectedSpaceId = spaceId;
+            const space = SPACES_DATA.find(s => s.id === spaceId);
+            if (!space) return;
+
+            // Actualizar ruta trazada en el SVG del mapa
+            const routePath = document.getElementById('map-route-line');
+            if (routePath) {
+                routePath.setAttribute('d', space.routeSvg);
+            }
+
+            renderExploreList();
+            renderMapPins();
+            renderSelectedSpaceDetail();
+        }
+
+        function renderSelectedSpaceDetail() {
+            const space = SPACES_DATA.find(s => s.id === state.selectedSpaceId);
+            if (!space) return;
+            const st = getOccupancyStatus(space.currentOccupancy, space.maxCapacity);
+
+            const container = document.getElementById('selected-space-detail');
+            container.innerHTML = `
+                <!-- Bloque Izquierdo: Indicaciones de Cómo Llegar -->
+                <div class="md:col-span-7 space-y-3 border-b md:border-b-0 md:border-r border-slate-100 pb-4 md:pb-0 md:pr-5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold uppercase tracking-wider text-skyaccent-600 flex items-center gap-1.5">
+                            <i data-lucide="navigation" class="w-3.5 h-3.5"></i> Indicaciones de acceso
+                        </span>
+                        <span class="text-xs font-semibold text-slate-500">Distancia: ${space.distance}</span>
+                    </div>
+                    <h3 class="text-lg font-bold text-slate-900">${space.name}</h3>
+                    
+                    <!-- Tiempos por medio de transporte -->
+                    <div class="flex flex-wrap gap-2">
+                        <span class="inline-flex items-center gap-1.5 text-xs font-medium bg-slate-100 text-slate-700 px-2.5 py-1 rounded-lg">
+                            🚶 ${space.walkTime}
+                        </span>
+                        <span class="inline-flex items-center gap-1.5 text-xs font-medium bg-slate-100 text-slate-700 px-2.5 py-1 rounded-lg">
+                            🚲 ${space.bikeTime}
+                        </span>
+                        <span class="inline-flex items-center gap-1.5 text-xs font-medium bg-slate-100 text-slate-700 px-2.5 py-1 rounded-lg">
+                            🚗 ${space.carTime}
+                        </span>
+                    </div>
+
+                    <!-- Pasos de ruta -->
+                    <ol class="space-y-1.5 text-xs text-slate-600 list-decimal pl-4 pt-1">
+                        ${space.directions.map(step => `<li>${step}</li>`).join('')}
+                    </ol>
+
+                    <div class="pt-2 flex flex-wrap gap-2">
+                        <button onclick="startNavigationToast('${space.name}')" class="bg-skyaccent-600 hover:bg-skyaccent-500 text-white text-xs font-semibold px-4 py-2 rounded-xl shadow-xs transition flex items-center gap-1.5">
+                            <i data-lucide="compass" class="w-4 h-4"></i> Iniciar Ruta Guiada
+                        </button>
+                        <button onclick="goToCalendarForSpace('${space.id}')" class="bg-brand-50 hover:bg-brand-100 text-brand-700 border border-brand-200 text-xs font-semibold px-3.5 py-2 rounded-xl transition">
+                            Ver Horarios y Reglas →
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Bloque Derecho: Monitor de Aforo en Tiempo Real -->
+                <div class="md:col-span-5 flex flex-col justify-between bg-slate-50 rounded-xl p-4 border border-slate-200/80">
+                    <div>
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-xs font-bold text-slate-700 uppercase">Aforo en Tiempo Real</span>
+                            <span class="text-xs font-bold px-2 py-0.5 rounded-full border ${st.badgeBg} ${st.colorText}">${st.label}</span>
+                        </div>
+                        <div class="flex items-baseline gap-2 my-2">
+                            <span class="text-3xl font-extrabold text-slate-900">${space.currentOccupancy}</span>
+                            <span class="text-xs text-slate-500 font-medium">/ ${space.maxCapacity} personas permitidas</span>
+                        </div>
+                        <div class="w-full h-3 bg-slate-200 rounded-full overflow-hidden my-2">
+                            <div class="h-full ${st.colorBg} transition-all duration-500" style="width: ${st.pct}%"></div>
+                        </div>
+                        <p class="text-xs text-slate-500 mt-2">
+                            ${st.key === 'available' ? '✅ Excelente momento para asistir sin aglomeraciones.' : 
+                              st.key === 'moderate' ? '⚠️ Afluencia media. Se recomienda reservar cancha.' : 
+                              '🛑 Capacidad casi al límite. Considera horarios alternos.'}
+                        </p>
+                    </div>
+                    <div class="mt-3 pt-2 border-t border-slate-200 flex justify-between items-center text-[11px] text-slate-500">
+                        <span>Horario: ${space.hours}</span>
+                        <button onclick="simulateLiveOccupancy('${space.id}')" class="text-brand-700 font-semibold hover:underline">Actualizar</button>
+                    </div>
+                </div>
+            `;
+            lucide.createIcons();
+        }
+
+        function zoomMap(delta) {
+            state.mapZoom = Math.min(1.45, Math.max(0.85, state.mapZoom + delta));
+            document.getElementById('interactive-map-canvas').style.transform = `scale(${state.mapZoom})`;
+        }
+
+        function centerMap() {
+            state.mapZoom = 1;
+            document.getElementById('interactive-map-canvas').style.transform = 'scale(1)';
+            showToast('Mapa centrado en tu ubicación actual', 'info');
+        }
+
+        function startNavigationToast(spaceName) {
+            showToast(`Ruta iniciada hacia ${spaceName}. Sigue la línea azul punteada.`, 'success');
+        }
+
+        function simulateLiveOccupancy(spaceId) {
+            const space = SPACES_DATA.find(s => s.id === spaceId);
+            if (!space) return;
+            const delta = Math.floor(Math.random() * 7) - 3;
+            space.currentOccupancy = Math.max(5, Math.min(space.maxCapacity, space.currentOccupancy + delta));
+            renderExploreList();
+            renderMapPins();
+            renderSelectedSpaceDetail();
+            showToast('Datos de aforo actualizados en vivo', 'info');
+        }
+
+        function goToCalendarForSpace(spaceId) {
+            state.selectedSpaceId = spaceId;
+            document.getElementById('calendar-space-selector').value = spaceId;
+            onCalendarSpaceChange();
+            switchTab('calendar');
+        }
+
+
+        // ==================== LÓGICA SEGUNDA INTERFAZ: CALENDARIO, NORMAS Y ALERTAS ====================
+        function populateCalendarSelector() {
+            const sel = document.getElementById('calendar-space-selector');
+            sel.innerHTML = SPACES_DATA.map(s => `<option value="${s.id}">${s.name} (${s.category})</option>`).join('');
+            sel.value = state.selectedSpaceId;
+        }
+
+        function onCalendarSpaceChange() {
+            state.selectedSpaceId = document.getElementById('calendar-space-selector').value;
+            renderCalendar();
+            renderRulesReport();
+        }
+
+        function setCalendarMode(mode) {
+            state.calendarMode = mode;
+            const btnM = document.getElementById('btn-view-month');
+            const btnW = document.getElementById('btn-view-week');
+            if (mode === 'month') {
+                btnM.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-brand-700 shadow-sm transition';
+                btnW.className = 'px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 transition';
+            } else {
+                btnW.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-brand-700 shadow-sm transition';
+                btnM.className = 'px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 hover:text-slate-900 transition';
+            }
+            renderCalendar();
+        }
+
+        function changeCalendarOffset(dir) {
+            state.calendarMonthOffset += dir;
+            renderCalendar();
+        }
+
+        function renderCalendar() {
+            const months = ['Diciembre 2026', 'Enero 2027', 'Febrero 2027', 'Noviembre 2026'];
+            const idx = ((state.calendarMonthOffset % months.length) + months.length) % months.length;
+            const currentMonthLabel = months[idx];
+            document.getElementById('calendar-period-title').textContent = 
+                state.calendarMode === 'month' ? currentMonthLabel : `Semana 2 • ${currentMonthLabel}`;
+
+            const grid = document.getElementById('calendar-grid-container');
+            const daysOfWeek = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+
+            if (state.calendarMode === 'month') {
+                let html = `<div class="grid grid-cols-7 gap-1.5 text-center text-xs font-semibold text-slate-400 mb-2">
+                    ${daysOfWeek.map(d => `<div>${d}</div>`).join('')}
+                </div><div class="grid grid-cols-7 gap-1.5">`;
+
+                // 1 espacio vacío inicial para alinear martes 1 de dic
+                html += `<div></div>`;
+                for (let day = 1; day <= 31; day++) {
+                    // Estado determinista pero variado según zona y día
+                    const seed = (day + state.selectedSpaceId.length) % 7;
+                    let dotColor = 'bg-emerald-500';
+                    let statusText = 'Libre';
+                    if (seed === 2 || seed === 5) { dotColor = 'bg-amber-500'; statusText = 'Pocos'; }
+                    if (seed === 4) { dotColor = 'bg-rose-500'; statusText = 'Lleno'; }
+
+                    const isSelected = state.selectedDay === day;
+                    html += `
+                        <button onclick="selectCalendarDay(${day}, '${statusText}')" 
+                            class="p-2 rounded-xl border text-center transition flex flex-col items-center justify-center gap-1
+                            ${isSelected ? 'bg-brand-600 text-white border-brand-600 shadow-sm' : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-800'}">
+                            <span class="text-sm font-bold">${day}</span>
+                            <span class="w-2 h-2 rounded-full ${isSelected ? 'bg-white' : dotColor}"></span>
+                        </button>
+                    `;
+                }
+                html += `</div>`;
+                grid.innerHTML = html;
+            } else {
+                // Vista Semanal detallada (Días 7 al 13)
+                const weekDays = [
+                    { day: 7, name: 'Lunes', slots: 6, status: 'Libre' },
+                    { day: 8, name: 'Martes', slots: 4, status: 'Libre' },
+                    { day: 9, name: 'Miércoles', slots: 2, status: 'Pocos' },
+                    { day: 10, name: 'Jueves', slots: 5, status: 'Libre' },
+                    { day: 11, name: 'Viernes', slots: 0, status: 'Lleno' },
+                    { day: 12, name: 'Sábado', slots: 3, status: 'Pocos' },
+                    { day: 13, name: 'Domingo', slots: 4, status: 'Libre' }
+                ];
+                grid.innerHTML = `
+                    <div class="space-y-2">
+                        ${weekDays.map(w => {
+                            const isSel = state.selectedDay === w.day;
+                            const badge = w.status === 'Libre' ? 'bg-emerald-100 text-emerald-800' :
+                                          w.status === 'Pocos' ? 'bg-amber-100 text-amber-800' : 'bg-rose-100 text-rose-800';
+                            return `
+                                <div onclick="selectCalendarDay(${w.day}, '${w.status}')" 
+                                    class="cursor-pointer flex items-center justify-between p-3 rounded-xl border transition
+                                    ${isSel ? 'bg-brand-50 border-brand-500' : 'bg-white hover:bg-slate-50 border-slate-200'}">
+                                    <div class="flex items-center gap-3">
+                                        <span class="w-9 h-9 rounded-lg bg-slate-100 font-bold text-slate-800 flex items-center justify-center text-sm">${w.day}</span>
+                                        <div>
+                                            <p class="text-sm font-bold text-slate-800">${w.name} ${w.day}</p>
+                                            <p class="text-xs text-slate-500">${w.slots} horarios disponibles</p>
+                                        </div>
+                                    </div>
+                                    <span class="text-xs font-bold px-2.5 py-1 rounded-full ${badge}">${w.status}</span>
+                                </div>
+                            `;
+                        }).join('')}
+                    </div>
+                `;
+            }
+
+            updateTimeSlotsForDay(state.selectedDay);
+        }
+
+        function selectCalendarDay(day, status) {
+            state.selectedDay = day;
+            renderCalendar();
+        }
+
+        function updateTimeSlotsForDay(day) {
+            const monthTitle = document.getElementById('calendar-period-title').textContent.replace('Semana 2 • ', '');
+            document.getElementById('selected-date-heading').textContent = `${day} de ${monthTitle}`;
+
+            const slots = [
+                { time: '08:00 AM', free: true },
+                { time: '10:00 AM', free: day % 2 === 0 },
+                { time: '04:00 PM', free: true },
+                { time: '06:30 PM', free: day % 3 !== 0 }
+            ];
+
+            const freeCount = slots.filter(s => s.free).length;
+            document.getElementById('slots-count-badge').textContent = `${freeCount} franjas libres`;
+
+            const container = document.getElementById('time-slots-container');
+            container.innerHTML = slots.map(slot => {
+                if (!slot.free) {
+                    return `<button disabled class="py-2 px-3 rounded-xl border border-slate-200 bg-slate-100 text-slate-400 text-xs font-medium line-through cursor-not-allowed">${slot.time}</button>`;
+                }
+                return `
+                    <button onclick="openBookingModal('${day} de ${monthTitle}', '${slot.time}')" 
+                        class="py-2 px-3 rounded-xl border border-brand-300 bg-white hover:bg-brand-600 hover:text-white text-brand-800 text-xs font-semibold transition shadow-2xs">
+                        ${slot.time} • Reservar
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function renderRulesReport() {
+            const space = SPACES_DATA.find(s => s.id === state.selectedSpaceId);
+            if (!space) return;
+
+            const container = document.getElementById('rules-report-card');
+            container.innerHTML = `
+                <div class="flex items-center gap-2.5 mb-3">
+                    <div class="w-8 h-8 rounded-lg bg-brand-100 text-brand-700 flex items-center justify-center">
+                        <i data-lucide="clipboard-list" class="w-4 h-4"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-slate-900 text-base">Reporte y Normativa de Ingreso</h3>
+                        <p class="text-xs text-brand-700 font-semibold">${space.name}</p>
+                    </div>
+                </div>
+
+                <div class="space-y-4 mt-3">
+                    <div>
+                        <h4 class="text-xs font-bold uppercase tracking-wider text-rose-700 mb-2 flex items-center gap-1.5">
+                            <i data-lucide="shield-alert" class="w-3.5 h-3.5"></i> Reglas Obligatorias
+                        </h4>
+                        <ul class="space-y-1.5 text-xs text-slate-700">
+                            ${space.rules.map(r => `<li class="flex items-start gap-2"><span class="text-rose-500 font-bold">•</span><span>${r}</span></li>`).join('')}
+                        </ul>
+                    </div>
+
+                    <div class="pt-3 border-t border-slate-100">
+                        <h4 class="text-xs font-bold uppercase tracking-wider text-emerald-700 mb-2 flex items-center gap-1.5">
+                            <i data-lucide="thumbs-up" class="w-3.5 h-3.5"></i> Recomendaciones para tu Visita
+                        </h4>
+                        <ul class="space-y-1.5 text-xs text-slate-700">
+                            ${space.recommendations.map(rec => `<li class="flex items-start gap-2"><span class="text-emerald-600 font-bold">✓</span><span>${rec}</span></li>`).join('')}
+                        </ul>
+                    </div>
+                </div>
+            `;
+            lucide.createIcons();
+        }
+
+        function renderNotifications() {
+            const container = document.getElementById('notifications-list');
+            const unreadCount = NOTIFICATIONS_DATA.filter(n => n.unread).length;
+            const badge = document.getElementById('nav-alert-badge');
+            if (unreadCount > 0) {
+                badge.textContent = unreadCount;
+                badge.classList.remove('hidden');
+            } else {
+                badge.classList.add('hidden');
+            }
+
+            container.innerHTML = NOTIFICATIONS_DATA.map(n => {
+                const iconBg = n.type === 'warning' ? 'bg-amber-100 text-amber-700' :
+                               n.type === 'alert' ? 'bg-rose-100 text-rose-700' : 'bg-sky-100 text-sky-700';
+                return `
+                    <div class="p-3 rounded-xl border transition ${n.unread ? 'bg-amber-50/40 border-amber-200' : 'bg-slate-50 border-slate-200 opacity-80'}">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="flex items-center gap-2">
+                                <span class="w-2 h-2 rounded-full ${n.unread ? 'bg-amber-500' : 'bg-slate-300'}"></span>
+                                <h4 class="text-xs font-bold text-slate-900">${n.title}</h4>
+                            </div>
+                            <span class="text-[10px] text-slate-400 shrink-0">${n.time}</span>
+                        </div>
+                        <p class="text-xs text-slate-600 mt-1 pl-4 leading-relaxed">${n.desc}</p>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function markAllNotificationsRead() {
+            NOTIFICATIONS_DATA.forEach(n => n.unread = false);
+            renderNotifications();
+            showToast('Todas las notificaciones marcadas como leídas', 'success');
+        }
+
+
+        // ==================== LÓGICA TERCERA INTERFAZ: RESÚMENES Y ASISTENTE IA ====================
+        function renderSimpleSummaries() {
+            const container = document.getElementById('simple-summaries-grid');
+            container.innerHTML = SPACES_DATA.map(space => `
+                <div class="p-4 rounded-xl border border-slate-200 bg-slate-50/60 hover:bg-white hover:shadow-sm transition flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between gap-2 mb-1.5">
+                            <span class="text-[11px] font-bold px-2 py-0.5 rounded-md bg-brand-100 text-brand-800">${space.category}</span>
+                            <span class="text-[11px] text-slate-500 font-medium">${space.hours}</span>
+                        </div>
+                        <h3 class="font-bold text-slate-900 text-sm mb-1.5">${space.name}</h3>
+                        <p class="text-xs text-slate-600 leading-relaxed mb-3">${space.simpleSummary}</p>
+                        <div class="flex flex-wrap gap-1 mb-3">
+                            ${space.services.map(srv => `<span class="text-[10px] bg-white border border-slate-200 text-slate-600 px-2 py-0.5 rounded-full">${srv}</span>`).join('')}
+                        </div>
+                    </div>
+                    <div class="pt-2 border-t border-slate-200/70 flex items-center justify-between text-[11px]">
+                        <span class="text-emerald-700 font-medium">♿ ${space.accessibility.split('(')[0]}</span>
+                        <button onclick="selectSpace('${space.id}'); switchTab('explore');" class="text-skyaccent-600 font-bold hover:underline">Ver en mapa →</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function toggleAccordion(id) {
+            const el = document.getElementById(id);
+            el.classList.toggle('hidden');
+        }
+
+        // --- ASISTENTE IA INTERACTIVO ---
+        function appendChatMessage(sender, htmlContent) {
+            const chatBox = document.getElementById('ai-chat-messages');
+            const wrapper = document.createElement('div');
+            if (sender === 'user') {
+                wrapper.className = 'flex items-start justify-end gap-2.5';
+                wrapper.innerHTML = `
+                    <div class="bg-brand-600 text-white rounded-2xl rounded-tr-none px-3.5 py-2.5 text-sm shadow-xs max-w-[82%]">
+                        ${htmlContent}
+                    </div>
+                `;
+            } else {
+                wrapper.className = 'flex items-start gap-2.5';
+                wrapper.innerHTML = `
+                    <div class="w-7 h-7 rounded-full bg-brand-600 text-white flex items-center justify-center shrink-0 mt-0.5 text-xs font-bold">IA</div>
+                    <div class="bg-white border border-slate-200 rounded-2xl rounded-tl-none p-3.5 text-sm text-slate-700 shadow-xs max-w-[85%] space-y-2">
+                        ${htmlContent}
+                    </div>
+                `;
+            }
+            chatBox.appendChild(wrapper);
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        function sendQuickPrompt(text) {
+            document.getElementById('ai-chat-input').value = text;
+            handleChatSubmit(new Event('submit'));
+        }
+
+        function handleChatSubmit(e) {
+            e.preventDefault();
+            const input = document.getElementById('ai-chat-input');
+            const text = input.value.trim();
+            if (!text) return;
+
+            appendChatMessage('user', escapeHtml(text));
+            input.value = '';
+
+            setTimeout(() => {
+                processAIResponse(text.toLowerCase());
+            }, 350);
+        }
+
+        function processAIResponse(msg) {
+            // 1. Intención de Navegación directa entre pantallas
+            if (msg.includes('mapa') || msg.includes('explorar') || msg.includes('ubicacion') || msg.includes('ubicación') || msg.includes('aforo')) {
+                appendChatMessage('ai', `
+                    <p>¡Claro! Te llevo ahora mismo a la pantalla de <strong>Explorar y Mapa en Vivo</strong> para que veas el aforo y las rutas.</p>
+                `);
+                setTimeout(() => switchTab('explore'), 900);
+                return;
+            }
+
+            if (msg.includes('calendario') || msg.includes('alerta') || msg.includes('norma') || msg.includes('regla') || msg.includes('precaucion')) {
+                appendChatMessage('ai', `
+                    <p>Abriendo la sección de <strong>Calendario, Normativas y Precauciones</strong>. Allí puedes revisar fechas libres y avisos recientes.</p>
+                `);
+                setTimeout(() => switchTab('calendar'), 900);
+                return;
+            }
+
+            // 2. Intención de Inicio de Sesión
+            if (msg.includes('sesion') || msg.includes('sesión') || msg.includes('login') || msg.includes('cuenta') || msg.includes('registrar')) {
+                if (state.currentUser) {
+                    appendChatMessage('ai', `
+                        <p>Ya tienes una sesión activa como <strong>${state.currentUser.name}</strong> (${state.currentUser.email}). ¿Deseas reservar algún espacio?</p>
+                    `);
+                } else {
+                    appendChatMessage('ai', `
+                        <p>Para iniciar sesión rápidamente solo necesitamos tu <strong>nombre completo</strong> y <strong>correo electrónico</strong>.</p>
+                        <button onclick="openAuthModal()" class="mt-1 bg-skyaccent-600 hover:bg-skyaccent-500 text-white text-xs font-semibold px-3.5 py-2 rounded-xl transition">
+                            Abrir Formulario de Inicio de Sesión
+                        </button>
+                    `);
+                }
+                return;
+            }
+
+            // 3. Intención de Reserva y recopilación de datos
+            if (msg.includes('reservar') || msg.includes('reserva') || msg.includes('turno') || msg.includes('cancha')) {
+                appendChatMessage('ai', `
+                    <p>Con gusto te ayudo a preparar tu reserva. Estos son los <strong>4 datos necesarios</strong>:</p>
+                    <ol class="text-xs text-slate-600 list-decimal pl-4 space-y-1">
+                        <li><strong>Espacio deportivo:</strong> (Ej. Parque Central Deportivo)</li>
+                        <li><strong>Fecha y franja horaria:</strong> (Turnos de 60 min)</li>
+                        <li><strong>Nombre del titular:</strong> ${state.currentUser ? state.currentUser.name + ' (Detectado ✓)' : 'Tu nombre completo'}</li>
+                        <li><strong>Cantidad de asistentes:</strong> (Máximo 12 personas)</li>
+                    </ol>
+                    <div class="pt-1 flex flex-wrap gap-1.5">
+                        <button onclick="openBookingModal('10 de Diciembre 2026', '04:00 PM')" class="bg-brand-600 hover:bg-brand-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg transition">
+                            Pre-llenar Reserva Rápida
+                        </button>
+                        <button onclick="switchTab('calendar')" class="bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold px-3 py-1.5 rounded-lg transition">
+                            Elegir en Calendario
+                        </button>
+                    </div>
+                `);
+                return;
+            }
+
+            // 4. Respuesta general inteligente
+            appendChatMessage('ai', `
+                <p>Puedo ayudarte con cualquiera de estas acciones:</p>
+                <div class="flex flex-col gap-1.5 pt-1">
+                    <button onclick="sendQuickPrompt('Quiero reservar una cancha')" class="text-left text-xs bg-slate-50 hover:bg-brand-50 border border-slate-200 p-2 rounded-lg font-medium text-slate-700">1. Ver datos y pre-llenar una reserva</button>
+                    <button onclick="sendQuickPrompt('Ayúdame a iniciar sesión')" class="text-left text-xs bg-slate-50 hover:bg-skyaccent-50 border border-slate-200 p-2 rounded-lg font-medium text-slate-700">2. Asistencia para iniciar sesión</button>
+                    <button onclick="sendQuickPrompt('Llévame al mapa en vivo')" class="text-left text-xs bg-slate-50 hover:bg-slate-100 border border-slate-200 p-2 rounded-lg font-medium text-slate-700">3. Ir al Mapa o Calendario</button>
+                </div>
+            `);
+        }
+
+        function resetChat() {
+            const chatBox = document.getElementById('ai-chat-messages');
+            chatBox.innerHTML = `
+                <div class="flex items-start gap-2.5">
+                    <div class="w-7 h-7 rounded-full bg-brand-600 text-white flex items-center justify-center shrink-0 mt-0.5 text-xs font-bold">IA</div>
+                    <div class="bg-white border border-slate-200 rounded-2xl rounded-tl-none p-3.5 text-sm text-slate-700 shadow-sm">
+                        Conversación reiniciada. ¿Qué espacio te gustaría explorar o reservar hoy?
+                    </div>
+                </div>
+            `;
+        }
+
+        // ==================== MODALES DE AUTENTICACIÓN Y RESERVA ====================
+        function openAuthModal() {
+            const modal = document.getElementById('auth-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeAuthModal() {
+            const modal = document.getElementById('auth-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function submitLoginForm(e) {
+            e.preventDefault();
+            const name = document.getElementById('login-name').value.trim();
+            const email = document.getElementById('login-email').value.trim();
+            state.currentUser = { name, email };
+
+            document.getElementById('user-status-container').innerHTML = `
+                <div class="flex items-center gap-2 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                    <span class="text-xs font-bold text-emerald-900">${name}</span>
+                </div>
+            `;
+            closeAuthModal();
+            showToast(`¡Bienvenido/a, ${name}! Sesión iniciada correctamente.`, 'success');
+        }
+
+        function openBookingModal(dateStr, timeStr) {
+            const space = SPACES_DATA.find(s => s.id === state.selectedSpaceId);
+            state.pendingBooking = { spaceName: space.name, dateStr, timeStr };
+
+            document.getElementById('bm-space').textContent = space.name;
+            document.getElementById('bm-datetime').textContent = `${dateStr} • ${timeStr}`;
+            document.getElementById('bm-user').value = state.currentUser ? state.currentUser.name : '';
+
+            const modal = document.getElementById('booking-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeBookingModal() {
+            const modal = document.getElementById('booking-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function confirmBookingSubmit(e) {
+            e.preventDefault();
+            const user = document.getElementById('bm-user').value.trim();
+            const guests = document.getElementById('bm-guests').value;
+            const { spaceName, dateStr, timeStr } = state.pendingBooking;
+
+            closeBookingModal();
+            showToast(`Reserva confirmada para ${user} (${guests} pers.) en ${spaceName} el ${dateStr} a las ${timeStr}.`, 'success');
+
+            // Agregar notificación automática de confirmación
+            NOTIFICATIONS_DATA.unshift({
+                id: Date.now(),
+                type: 'info',
+                title: `Reserva confirmada: ${spaceName}`,
+                desc: `Turno asignado para el ${dateStr} a las ${timeStr} (${guests} asistentes).`,
+                time: 'Ahora mismo',
+                unread: true
+            });
+            renderNotifications();
+        }
+
+        // ==================== UTILIDADES UI (TOASTS Y SEGURIDAD XSS) ====================
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const bg = type === 'success' ? 'bg-slate-900 border-emerald-500' : 'bg-slate-900 border-sky-500';
+            toast.className = `pointer-events-auto flex items-center gap-3 ${bg} border-l-4 text-white px-4 py-3 rounded-xl shadow-lg text-xs font-medium max-w-sm animate-[fadeIn_0.2s_ease-out]`;
+            toast.innerHTML = `<span>${message}</span>`;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transition = 'opacity 0.3s';
+                setTimeout(() => toast.remove(), 300);
+            }, 4000);
+        }
+
+        function escapeHtml(str) {
+            return str.replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+        }
+    </script>
+</body>
+</html>
